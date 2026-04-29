@@ -5,4 +5,4 @@ A platform that can rent 24/7 customer support agent that support coustmer inque
 
 This repo is an agentic service layer for the Myan Myan project. It will response with restapi agent layers.
 
-This platform will connected with Business Owner facing platform for beta testing agent and lauching into telegram or other platform.
+This platform will connected with Business Owner facing platform for beta testing agent and lauching into telegram or other platform..
