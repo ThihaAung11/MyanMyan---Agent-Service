@@ -1,16 +1,25 @@
 from functools import lru_cache
 
+from typing import Annotated
+
 from pydantic import Field
-from pydantic_settings import BaseSettings, SettingsConfigDict
+from pydantic import field_validator
+from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 
 class Settings(BaseSettings):
     app_name: str = "Myan Myan Backend"
     api_version: str = "0.1.0"
     environment: str = "local"
+    api_host: str = "127.0.0.1"
+    api_port: int = 8000
+    api_reload: bool = True
     log_level: str = "INFO"
-    cors_origins: list[str] = Field(default_factory=lambda: ["http://localhost:3000"])
+    cors_origins: Annotated[
+        list[str], NoDecode
+    ] = Field(default_factory=lambda: ["http://localhost:3000"])
     database_url: str = "sqlite+aiosqlite:///./myanmyan.db"
+    alembic_database_url: str = "sqlite+aiosqlite:///./myanmyan.db"
     sentry_dsn: str | None = None
     sentry_traces_sample_rate: float = 0.0
 
@@ -22,8 +31,15 @@ class Settings(BaseSettings):
     google_client_secret: str = ""
     google_redirect_uri: str = "http://localhost:3000/auth/google/callback"
 
+    @field_validator("cors_origins", mode="before")
+    @classmethod
+    def parse_cors_origins(cls, value: str | list[str]) -> list[str]:
+        if isinstance(value, str):
+            return [origin.strip() for origin in value.split(",") if origin.strip()]
+        return value
+
     model_config = SettingsConfigDict(
-        env_file=".env",
+        env_file=".env.local",
         env_prefix="MYANMYAN_",
         extra="ignore",
     )

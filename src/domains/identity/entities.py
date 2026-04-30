@@ -9,6 +9,7 @@ class User:
     id: str
     email: str
     full_name: str | None
+    avatar_file_id: str | None
     avatar_url: str | None
     role: UserRole
     status: UserStatus

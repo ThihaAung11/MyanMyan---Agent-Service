@@ -141,9 +141,14 @@ domain -> OpenAI SDK directly
 - Use Pydantic for API schemas.
 - Keep Alembic migrations in `migrations/`.
 - One backend repo should own all migrations.
+- Every time a new ORM/SQLAlchemy model is created, ensure its module is imported in `migrations/env.py` so Alembic autogenerate can detect it.
+- Do not generate Alembic migration revision files unless the user explicitly requests migration file generation.
 - Store timestamps in UTC.
 - Convert timezone only at API/UI boundaries.
 - Business timezone and language should be configurable per business.
+- Language support must be scalable, but current supported languages are only English (`en`) and Burmese (`my`).
+- All language validation and defaults must enforce `en` and `my` for now.
+- New features that touch user-facing text or knowledge content must preserve this language constraint and fallback behavior.
 
 ## TDD Rules
 
@@ -171,6 +176,13 @@ domain -> OpenAI SDK directly
 - Return consistent errors.
 - Include request IDs in logs.
 
+## Auth OTP Rules
+
+- Account creation and forgot-password flows use email OTP.
+- OTP must be short-lived and single-use.
+- OTP values must never be stored in plain text; store only hashed OTP values.
+- OTP send and verify endpoints must be rate-limited.
+
 ## Production Rules
 
 - Use structured logging.
@@ -179,6 +191,19 @@ domain -> OpenAI SDK directly
 - Add health check endpoints.
 - Add idempotency for message processing and draft order creation.
 - Never log secrets, access tokens, customer private data, or full LLM prompts unless explicitly safe.
+
+## Security Rules
+
+- Follow secure-by-default behavior for every new endpoint and workflow.
+- Validate and sanitize all external input (body, query, headers, path params, file metadata).
+- Enforce authorization checks in service/use-case logic, not only in route handlers.
+- Enforce tenant isolation for all business-scoped queries (`business_id` required).
+- Use least privilege for database, storage buckets, and third-party service credentials.
+- Never log secrets, tokens, OTP values, passwords, or raw sensitive customer data.
+- Store OTP and password-reset tokens as hashes only; never store plaintext token values.
+- OTP and reset tokens must be short-lived, single-use, and rate-limited.
+- Apply strict file upload allow-lists (MIME types and size limits) before processing.
+- Add security-focused tests for auth, permissions, tenant boundaries, and OTP flows.
 
 ## Current Priority
 

@@ -82,6 +82,7 @@ class AuthService:
             id=user_id,
             email=email,
             full_name=full_name,
+            avatar_file_id=None,
             avatar_url=avatar_url,
             role=UserRole.BUSINESS_OWNER,
             status=UserStatus.ACTIVE,

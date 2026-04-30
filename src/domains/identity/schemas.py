@@ -53,6 +53,8 @@ class MeResponse(BaseModel):
     email: EmailStr
     role: UserRole
     business_id: str | None = None
+    avatar_file_id: str | None = None
+    avatar_url: HttpUrl | None = None
 
     @classmethod
     def from_principal(cls, principal: AuthenticatedPrincipal) -> "MeResponse":
@@ -62,3 +64,13 @@ class MeResponse(BaseModel):
             role=principal.role,
             business_id=principal.business_id,
         )
+
+
+class UserProfileResponse(BaseModel):
+    user_id: str
+    email: EmailStr
+    full_name: str | None = None
+    role: UserRole
+    status: str
+    avatar_file_id: str | None = None
+    avatar_url: HttpUrl | None = None

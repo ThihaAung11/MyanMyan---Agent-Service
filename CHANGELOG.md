@@ -21,3 +21,10 @@
 - Added global error handlers with consistent error responses.
 - Added Sentry-compatible error monitoring scaffold.
 - Added agent instruction rules favoring simple, clean, understandable code.
+- Added `.env.example` for application configuration.
+- Added comma-separated CORS origin parsing for environment config.
+- Added migration rule: every new ORM model must be imported in `migrations/env.py`.
+- Added 3NF ORM modules for `core`, `files`, `business`, and `commerce` schemas.
+- Added minimal app-facing schemas for files, business content, and draft/order payloads.
+- Added repository scaffolding for profile, file links, business content, and draft-order confirmation flow.
+- Added metadata and repository integration tests for the new schema model.
