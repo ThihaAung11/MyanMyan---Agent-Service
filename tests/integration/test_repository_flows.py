@@ -1,3 +1,6 @@
+from uuid import UUID
+
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, AsyncEngine, async_sessionmaker, create_async_engine
 
 from src.infrastructure.database.base import Base
@@ -10,6 +13,9 @@ from src.infrastructure.database.commerce.orm import (
 )
 from src.infrastructure.database.commerce.repository import CommerceRepository
 from src.infrastructure.database.core.orm import BusinessMembershipORM, BusinessORM, UserORM
+from src.infrastructure.database.core.orm import PasswordCredentialORM
+from src.infrastructure.database.core.repository import SqlAlchemyOtpStore
+from src.infrastructure.database.identity.repository import SqlAlchemyUserRepository
 from src.infrastructure.database.files.orm import FileLinkORM, FileORM
 from src.infrastructure.database.files.repository import FilesRepository
 
@@ -103,6 +109,7 @@ async def test_repository_flow_user_business_file_and_draft_order_confirm() -> N
         listed_items = await business_repo.list_items(business.id)
         assert len(listed_items) == 1
         assert listed_items[0].id == item.id
+        assert await business_repo.count_items(business.id) == 1
 
         # Draft order + confirm flow.
         session.add(
@@ -148,6 +155,36 @@ async def test_repository_flow_user_business_file_and_draft_order_confirm() -> N
         order = await commerce_repo.confirm_draft_order("drf-1", confirmed_by_user_id=user.id)
         assert order is not None
         assert order.status == "confirmed"
+    finally:
+        await session.close()
+        await engine.dispose()
+
+
+async def test_user_repository_creates_uuid_user_and_password_credential() -> None:
+    session, engine = await _make_session()
+    try:
+        repository = SqlAlchemyUserRepository(session)
+
+        user = await repository.create_email_user(
+            email="OWNER@example.com",
+            full_name="Owner",
+            password_hash="hashed-password",
+        )
+
+        UUID(user.id)
+        assert user.email == "owner@example.com"
+        assert user.role == "business_owner"
+
+        result = await session.execute(
+            select(PasswordCredentialORM).where(PasswordCredentialORM.user_id == user.id)
+        )
+        credential = result.scalar_one()
+        assert credential.password_hash == "hashed-password"
+        assert await repository.get_password_hash(user_id=user.id) == "hashed-password"
+
+        otp_store = SqlAlchemyOtpStore(session)
+        await otp_store.update_password(user_id=user.id, password_hash="new-hash")
+        assert await repository.get_password_hash(user_id=user.id) == "new-hash"
     finally:
         await session.close()
         await engine.dispose()

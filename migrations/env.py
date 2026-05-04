@@ -32,6 +32,18 @@ if config.config_file_name is not None:
 # from myapp import mymodel
 # target_metadata = mymodel.Base.metadata
 target_metadata = Base.metadata
+APP_SCHEMAS = {"core", "files", "business", "commerce"}
+
+
+def include_name(name: str | None, type_: str, parent_names: dict[str, str | None]) -> bool:
+    if type_ == "schema":
+        return name in APP_SCHEMAS
+
+    schema_name = parent_names.get("schema_name")
+    if schema_name is not None:
+        return schema_name in APP_SCHEMAS
+
+    return True
 
 # other values from the config, defined by the needs of env.py,
 # can be acquired:
@@ -56,6 +68,7 @@ def run_migrations_offline() -> None:
         url=url,
         target_metadata=target_metadata,
         include_schemas=True,
+        include_name=include_name,
         literal_binds=True,
         dialect_opts={"paramstyle": "named"},
     )
@@ -82,6 +95,7 @@ def run_migrations_online() -> None:
             connection=connection,
             target_metadata=target_metadata,
             include_schemas=True,
+            include_name=include_name,
         )
 
         with context.begin_transaction():

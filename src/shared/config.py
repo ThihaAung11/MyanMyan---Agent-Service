@@ -23,9 +23,18 @@ class Settings(BaseSettings):
     sentry_dsn: str | None = None
     sentry_traces_sample_rate: float = 0.0
 
+    resend_api_key: str = ""
+    resend_base_url: str = "https://api.resend.com"
+    mail_from_email: str = "onboarding@resend.dev"
+    mail_from_name: str = "Myan Myan"
+
     jwt_secret: str = "change-me"
     jwt_algorithm: str = "HS256"
     jwt_expire_minutes: int = 60 * 24
+    registration_otp_expire_minutes: int = 10
+    password_reset_otp_expire_minutes: int = 10
+    password_reset_token_expire_minutes: int = 15
+    local_storage_root: str = "/private/tmp/myanmyan-uploads"
 
     google_client_id: str = ""
     google_client_secret: str = ""

@@ -36,3 +36,16 @@ class FileLinkResponse(BaseModel):
     entity_id: str
     purpose: str
     sort_order: int
+
+
+class UploadedFileLinkResponse(BaseModel):
+    id: str
+    business_id: str
+    file_id: str
+    entity_type: str
+    entity_id: str
+    purpose: str
+    bucket: str
+    path: str
+    mime_type: str
+    size_bytes: int

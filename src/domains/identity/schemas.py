@@ -27,6 +27,19 @@ class RegisterRequest(BaseModel):
     full_name: str | None = None
 
 
+class RegisterOtpResponse(BaseModel):
+    message: str
+
+
+class RegisterVerifyRequest(BaseModel):
+    email: EmailStr
+    otp_code: str
+
+
+class RegisterResendOtpRequest(BaseModel):
+    email: EmailStr
+
+
 class LoginRequest(BaseModel):
     email: EmailStr
     password: str
@@ -37,6 +50,24 @@ class ForgotPasswordRequest(BaseModel):
 
 
 class ForgotPasswordResponse(BaseModel):
+    message: str
+
+
+class ForgotPasswordVerifyRequest(BaseModel):
+    email: EmailStr
+    otp_code: str
+
+
+class ForgotPasswordVerifyResponse(BaseModel):
+    reset_token: str
+
+
+class ResetPasswordRequest(BaseModel):
+    reset_token: str
+    new_password: str
+
+
+class ResetPasswordResponse(BaseModel):
     message: str
 
 
