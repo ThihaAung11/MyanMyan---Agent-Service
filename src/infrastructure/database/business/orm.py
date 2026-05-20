@@ -1,4 +1,4 @@
-from sqlalchemy import Boolean, ForeignKey, Integer, Numeric, String
+from sqlalchemy import JSON, Boolean, ForeignKey, Integer, Numeric, String, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column
 
 from src.infrastructure.database.base import TimestampedBase
@@ -18,6 +18,14 @@ class BusinessItemORM(TimestampedBase):
     price: Mapped[float | None] = mapped_column(Numeric(12, 2), nullable=True)
     currency: Mapped[str | None] = mapped_column(String, nullable=True)
     status: Mapped[str] = mapped_column(String, nullable=False)
+    item_type: Mapped[str] = mapped_column(String, nullable=False, default="other")
+    availability_mode: Mapped[str] = mapped_column(String, nullable=False, default="ask_shop")
+    requires_owner_confirmation: Mapped[bool] = mapped_column(
+        Boolean,
+        nullable=False,
+        default=True,
+    )
+    options_json: Mapped[dict] = mapped_column(JSON, nullable=False, default=dict)
 
 
 class FaqEntryORM(TimestampedBase):
@@ -47,3 +55,24 @@ class DocumentORM(TimestampedBase):
     title: Mapped[str] = mapped_column(String, nullable=False)
     description: Mapped[str | None] = mapped_column(String, nullable=True)
     is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+
+
+class AgentSettingsORM(TimestampedBase):
+    __tablename__ = "agent_settings"
+    __table_args__ = (
+        UniqueConstraint("business_id", name="uq_agent_settings_business_id"),
+        UniqueConstraint("public_slug", name="uq_agent_settings_public_slug"),
+        {"schema": "business"},
+    )
+
+    id: Mapped[str] = mapped_column(String, primary_key=True)
+    business_id: Mapped[str] = mapped_column(
+        ForeignKey("core.businesses.id", ondelete="CASCADE"),
+        index=True,
+    )
+    status: Mapped[str] = mapped_column(String, nullable=False, default="paused")
+    public_slug: Mapped[str] = mapped_column(String, nullable=False, index=True)
+    greeting_message: Mapped[str] = mapped_column(String, nullable=False)
+    fallback_message: Mapped[str] = mapped_column(String, nullable=False)
+    handoff_message: Mapped[str] = mapped_column(String, nullable=False)
+    default_language: Mapped[str] = mapped_column(String, nullable=False)

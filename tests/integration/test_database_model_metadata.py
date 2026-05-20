@@ -18,6 +18,7 @@ def test_expected_schema_tables_exist_in_metadata() -> None:
         "business.business_items",
         "business.faq_entries",
         "business.documents",
+        "business.agent_settings",
         "commerce.customers",
         "commerce.customer_channel_identities",
         "commerce.draft_orders",

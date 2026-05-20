@@ -42,6 +42,10 @@ class SqlAlchemyUserRepository(UserRepository):
         normalized_email = email.lower()
         existing = await self.get_by_email(normalized_email)
         if existing is not None:
+            await self._ensure_password_credential(
+                user_id=existing.id,
+                password_hash=password_hash,
+            )
             return existing
 
         user_row = UserORM(
@@ -54,18 +58,33 @@ class SqlAlchemyUserRepository(UserRepository):
         self.session.add(user_row)
         await self.session.flush()
 
-        self.session.add(
-            PasswordCredentialORM(
-                id=str(uuid4()),
-                user_id=user_row.id,
-                password_hash=password_hash,
-            )
+        await self._ensure_password_credential(
+            user_id=user_row.id,
+            password_hash=password_hash,
         )
-        await self.session.flush()
         return _to_user(user_row)
 
     async def upsert_google_user(self, profile: GoogleOAuthProfile) -> User:
         raise NotImplementedError("Wire SQLAlchemy session before using this repository")
+
+    async def _ensure_password_credential(
+        self,
+        *,
+        user_id: str,
+        password_hash: str,
+    ) -> None:
+        existing_hash = await self.get_password_hash(user_id=user_id)
+        if existing_hash is not None:
+            return
+
+        self.session.add(
+            PasswordCredentialORM(
+                id=str(uuid4()),
+                user_id=user_id,
+                password_hash=password_hash,
+            )
+        )
+        await self.session.flush()
 
 
 def _to_user(row: UserORM) -> User:

@@ -38,3 +38,11 @@
 - Added profile image, business logo, and business item image upload endpoints backed by local file storage.
 - Added paginated business item listing for lazy loading.
 - Added a changelog guard test for current MVP release notes.
+- Fixed registration verification coverage to ensure completed registrations persist users and password credentials.
+- Added business item type, availability mode, owner-confirmation flag, and flexible options support for Myanmar SMB item catalogs.
+- Added business-scoped Quick Answer templates with English and Unicode Myanmar starter content.
+- Added business-scoped Quick Answer create, list, update, and deactivate API.
+- Split business, business item, and Quick Answer routes into separate OpenAPI tag groups.
+- Added business-scoped document metadata and resource-owned document file upload endpoints.
+- Aligned profile image uploads to use `purpose="profile_image"` in file links.
+- Added business-scoped agent settings, activate/pause controls, public slug generation, and owner preview endpoint.

@@ -35,6 +35,7 @@ class Settings(BaseSettings):
     password_reset_otp_expire_minutes: int = 10
     password_reset_token_expire_minutes: int = 15
     local_storage_root: str = "/private/tmp/myanmyan-uploads"
+    max_document_size_bytes: int = 10 * 1024 * 1024
 
     google_client_id: str = ""
     google_client_secret: str = ""

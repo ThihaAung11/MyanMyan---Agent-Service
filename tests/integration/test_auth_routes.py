@@ -6,6 +6,7 @@ import httpx
 from apps.api.main import app
 from apps.api.routes.v1.auth import get_auth_service
 from fastapi import Depends
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
 from src.domains.identity.service import AuthService
@@ -16,6 +17,12 @@ from src.infrastructure.database.base import Base
 from src.infrastructure.database.business import orm as business_orm  # noqa: F401
 from src.infrastructure.database.commerce import orm as commerce_orm  # noqa: F401
 from src.infrastructure.database.core import orm as core_orm  # noqa: F401
+from src.infrastructure.database.core.orm import (
+    PasswordCredentialORM,
+    PendingRegistrationORM,
+    UserIdentityORM,
+    UserORM,
+)
 from src.infrastructure.database.core.repository import SqlAlchemyOtpStore
 from src.infrastructure.database.files import orm as files_orm  # noqa: F401
 from src.infrastructure.database.identity.repository import SqlAlchemyUserRepository
@@ -145,6 +152,36 @@ async def test_email_registration_login_and_me_use_persisted_uuid_user() -> None
             assert verify_response.status_code == 200
             verify_payload = verify_response.json()
             UUID(verify_payload["user_id"])
+
+            async with session_factory() as session:
+                user_result = await session.execute(
+                    select(UserORM).where(UserORM.email == "owner@example.com")
+                )
+                user_row = user_result.scalar_one()
+                assert user_row.id == verify_payload["user_id"]
+                assert user_row.full_name == "Owner"
+                assert user_row.status == "active"
+
+                credential_result = await session.execute(
+                    select(PasswordCredentialORM).where(
+                        PasswordCredentialORM.user_id == user_row.id
+                    )
+                )
+                assert credential_result.scalar_one().password_hash
+
+                pending_result = await session.execute(
+                    select(PendingRegistrationORM).where(
+                        PendingRegistrationORM.email == "owner@example.com"
+                    )
+                )
+                pending_row = pending_result.scalar_one()
+                assert pending_row.status == "completed"
+                assert pending_row.completed_at is not None
+
+                identity_result = await session.execute(
+                    select(UserIdentityORM).where(UserIdentityORM.user_id == user_row.id)
+                )
+                assert identity_result.scalars().all() == []
 
             login_response = await client.post(
                 "/api/v1/auth/login",

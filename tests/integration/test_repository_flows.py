@@ -104,11 +104,19 @@ async def test_repository_flow_user_business_file_and_draft_order_confirm() -> N
                 price=10.0,
                 currency="USD",
                 status="active",
+                item_type="food",
+                availability_mode="ask_shop",
+                requires_owner_confirmation=True,
+                options_json={"spice_levels": ["mild", "spicy"]},
             )
         )
         listed_items = await business_repo.list_items(business.id)
         assert len(listed_items) == 1
         assert listed_items[0].id == item.id
+        assert listed_items[0].item_type == "food"
+        assert listed_items[0].availability_mode == "ask_shop"
+        assert listed_items[0].requires_owner_confirmation is True
+        assert listed_items[0].options_json == {"spice_levels": ["mild", "spicy"]}
         assert await business_repo.count_items(business.id) == 1
 
         # Draft order + confirm flow.
@@ -185,6 +193,34 @@ async def test_user_repository_creates_uuid_user_and_password_credential() -> No
         otp_store = SqlAlchemyOtpStore(session)
         await otp_store.update_password(user_id=user.id, password_hash="new-hash")
         assert await repository.get_password_hash(user_id=user.id) == "new-hash"
+    finally:
+        await session.close()
+        await engine.dispose()
+
+
+async def test_user_repository_backfills_missing_password_credential() -> None:
+    session, engine = await _make_session()
+    try:
+        session.add(
+            UserORM(
+                id="usr-existing",
+                email="owner@example.com",
+                full_name="Owner",
+                role="business_owner",
+                status="active",
+            )
+        )
+        await session.flush()
+
+        repository = SqlAlchemyUserRepository(session)
+        user = await repository.create_email_user(
+            email="owner@example.com",
+            full_name="Ignored",
+            password_hash="backfilled-hash",
+        )
+
+        assert user.id == "usr-existing"
+        assert await repository.get_password_hash(user_id=user.id) == "backfilled-hash"
     finally:
         await session.close()
         await engine.dispose()
