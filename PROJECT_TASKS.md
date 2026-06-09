@@ -16,13 +16,20 @@ This file tracks the project breakdown, dependencies, and parallelizable work.
 3. `done` Add Quick Answer API routes and service.
 4. `done` Add resource-owned document file upload API.
 5. `done` Add agent settings and owner preview API.
-6. `ready` Add document indexing metadata and worker flow.
-7. `ready` Add customer session schema for public web agent.
-8. `blocked` Add message threads/messages schema and routes.
-9. `blocked` Add handoff state transitions.
-10. `blocked` Add draft order/inquiry creation from chat.
-11. `blocked` Add worker jobs for agent response.
-12. `blocked` Add thread summaries and suggested replies.
+6. `done` Add public agent anonymous session, single thread, and messages.
+7. `done` Add business owner inbox APIs for public threads.
+8. `done` Add handoff state transitions.
+9. `done` Add document indexing metadata and worker flow.
+10. `done` Add draft order/inquiry creation from chat.
+11. `done` Add production AI observability foundation.
+12. `done` Add pgvector/RAG document chunks and retrieval foundation.
+13. `done` Connect public runtime to RAG retrieval and app-owned trace records.
+14. `done` Add LangGraph node orchestration and deterministic app-owned tools.
+15. `done` Add structured LLM response generation inside the graph.
+16. `done` Add worker jobs for richer agent response.
+17. `done` Add thread summaries and suggested replies.
+18. `done` Add richer draft-order extraction from conversations.
+19. `ready` Add OTP rate limiting.
 
 ## Task Details
 
@@ -114,9 +121,54 @@ Behavior:
 - Preview is non-mutating and does not create public customer sessions, threads, messages, or orders.
 - Public customer runtime routes are separate future work.
 
-### 6. Document Indexing Metadata And Worker Flow
+### 6. Public Agent Runtime
 
-Status: `ready`
+Status: `done`
+
+Goal:
+
+- Public customers can chat anonymously with one reusable thread per agent.
+
+Behavior:
+
+- Active public agents are resolved by `public_slug`.
+- Anonymous customers are remembered with the `myanmyan_customer_session` HttpOnly cookie.
+- One session has one reusable thread per agent.
+- Message responses use exact Quick Answer match or the configured fallback.
+- Name plus phone/email prompt is non-blocking and only appears on handoff/order intent.
+
+### 7. Business Owner Inbox APIs
+
+Status: `done`
+
+Goal:
+
+- Business owners and staff can list public threads, open one thread, and see stored messages.
+- Supports pagination, status filtering, and needs-staff/newest sorting.
+- Staff replies create visible thread messages.
+
+Dependencies:
+
+- Public runtime now stores customer sessions, threads, and messages.
+
+### 8. Handoff State Transitions
+
+Status: `done`
+
+Goal:
+
+- Stop auto-replies for a public thread and let staff reply manually.
+- Fallback sets `status=waiting_for_staff` and `agent_mode=paused`.
+- Paused public threads accept new customer messages and reply with the configured handoff message.
+- Resolved threads reopen when the same customer sends another message.
+
+Dependencies:
+
+- Message threads and messages exist.
+
+### 9. Document Indexing Metadata And Worker Flow
+
+Status: `done`
 
 Goal:
 
@@ -124,77 +176,123 @@ Goal:
 
 Fields likely needed:
 
-- `file_id`
-- `indexing_status`: `pending`, `indexed`, `failed`
+- `current_file_id`
+- `current_file_version`
+- `indexing_status`: `not_uploaded`, `pending`, `indexing`, `indexed`, `failed`
 - `indexed_at`
 - `indexing_error`
+- `document_indexing_jobs` stores DB-backed worker jobs.
 
 Dependencies:
 
 - File upload/storage adapter exists.
-- Worker/indexing implementation later.
-
-### 7. Customer Sessions
-
-Status: `ready`
-
-Goal:
-
-- Public web agent remembers anonymous/returning customers simply.
-
-Likely table:
-
-- `customer_sessions`
-
-Fields:
-
-- `business_id`
-- `customer_id` nullable
-- `anonymous_id`
-- `channel`
-- `last_seen_at`
-
-### 8. Message Threads And Messages
-
-Status: `blocked`
-
-Goal:
-
-- Store customer conversations, agent replies, staff replies, and system events.
-
-Likely tables:
-
-- `message_threads`
-- `messages`
-
-### 9. Human Handoff
-
-Status: `blocked`
-
-Goal:
-
-- Stop auto-replies when customer asks for human, confidence is low, or action is risky.
-
-Dependencies:
-
-- Message threads must exist.
+- One-shot document worker validates the latest source file and marks indexing state.
+- Failed jobs auto-retry up to three attempts; manual retry creates a fresh job.
 
 ### 10. Draft Orders/Inquiries
 
-Status: `blocked`
+Status: `done`
 
 Goal:
 
 - Agent can create drafts; business owner confirms or rejects.
+- Public order/booking intent creates a zero-total customer inquiry draft linked to the thread.
+- Business Orders APIs list/detail/confirm/reject draft inquiries.
 
 Dependencies:
 
-- Message threads and customer identity must exist.
-- Draft order tables already exist but likely need request/availability details for clothes/services.
+- Message threads and customer identity exist.
+- Rich extraction of exact requested items, sizes, colors, services, and prices remains future work.
 
-### 11. Worker Jobs
+### 11. Production AI Observability Foundation
 
-Status: `blocked`
+Status: `done`
+
+Goal:
+
+- Prepare production-grade debugging before adding full LangGraph/RAG behavior.
+
+Behavior:
+
+- Backend errors continue through Sentry-compatible monitoring.
+- LangSmith can be enabled with environment configuration for LangChain/LangGraph traces.
+- App-owned DB trace tables store durable, sanitized run, step, retrieval, and tool-call metadata.
+- Trace payload helpers redact secrets, OTPs, passwords, tokens, cookies, and API keys.
+
+### 12. Pgvector/RAG Document Retrieval Foundation
+
+Status: `done`
+
+Goal:
+
+- Let the agent use indexed active documents as searchable knowledge.
+
+Dependencies:
+
+- Document upload, indexing metadata, and worker job lifecycle exist.
+
+Behavior:
+
+- `business.knowledge_chunks` stores active/inactive source chunks.
+- PostgreSQL uses pgvector-ready `vector(1536)` storage.
+- SQLite tests use JSON embeddings.
+- Document worker extracts supported text files, chunks, embeds, and replaces active document chunks on re-index.
+- Repository retrieval is tenant-scoped and returns similarity scores.
+
+### 13. Public Runtime RAG And Trace Integration
+
+Status: `done`
+
+Goal:
+
+- Connect public agent messages to knowledge retrieval and `AgentTraceRepository`.
+
+Dependencies:
+
+- Pgvector/RAG document chunking and trace tables exist.
+
+Behavior:
+
+- Exact Quick Answer matching still wins first.
+- Active document chunks can answer public messages after Quick Answer miss.
+- Low/no retrieval falls back to handoff behavior.
+- Public responses include `agent_trace_id`, `confidence`, and `outcome`.
+- DB traces record run rows, exact-match/retrieval/fallback steps, retrieval hits, and final outcomes.
+
+### 14. LangGraph Orchestration And Deterministic Tools
+
+Status: `done`
+
+Goal:
+
+- Run public agent decisions through required LangGraph nodes and app-owned tools.
+
+Dependencies:
+
+- Public runtime RAG and trace integration exists.
+
+Behavior:
+
+- Graph nodes cover Quick Answer matching, intent classification, RAG retrieval, deterministic tool calls, and final decision.
+- Tools cover item search, item detail, item images, customer profile, customer orders, draft orders, handoff recommendation, and draft inquiry tracing.
+- Current item truth comes from DB tools.
+- Agent orchestration and tools live under `src/domains/agent`.
+
+### 15. Structured LLM Response Generation
+
+Status: `done`
+
+Goal:
+
+- Add validated structured LLM decisions inside the existing LangGraph path.
+
+Dependencies:
+
+- LangGraph orchestration and deterministic tools are in place.
+
+### 16. Worker Jobs
+
+Status: `done`
 
 Goal:
 
@@ -202,14 +300,13 @@ Goal:
 
 Jobs:
 
-- Message processing.
-- Document indexing.
-- Thread summarization.
-- Notifications.
+- Public message processing has DB-backed jobs and a one-shot worker.
+- Document indexing has DB-backed jobs and a one-shot worker.
+- Notifications remain future work.
 
-### 12. Summaries And Suggested Replies
+### 17. Summaries And Suggested Replies
 
-Status: `blocked`
+Status: `done`
 
 Goal:
 
@@ -218,6 +315,28 @@ Goal:
 Dependencies:
 
 - Message threads/messages must exist.
+
+### 18. Rich Draft-Order Extraction
+
+Status: `done`
+
+Goal:
+
+- Parse requested item, size, color, quantity, service details, and notes from conversations into draft order fields.
+
+Behavior:
+
+- Public order intent can prefill active matched item, quantity, current item price, line total, and review notes.
+- Unmatched order intent still creates a generic customer inquiry draft.
+- Staff must still confirm availability and final order details.
+
+### 19. OTP Rate Limiting
+
+Status: `ready`
+
+Goal:
+
+- Add rate limits for registration OTP and password reset OTP requests.
 
 ## Parallel Work Guidance
 

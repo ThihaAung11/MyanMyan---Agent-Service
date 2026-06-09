@@ -1,12 +1,18 @@
+from uuid import uuid4
+
 from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.infrastructure.database.business.orm import (
     AgentSettingsORM,
     BusinessItemORM,
+    DocumentIndexingJobORM,
     DocumentORM,
     FaqEntryORM,
+    KnowledgeChunkORM,
 )
+from src.domains.knowledge.service import content_hash, cosine_similarity
+from src.shared.time import utc_now
 
 
 class BusinessRepository:
@@ -247,6 +253,8 @@ class BusinessRepository:
                 title=title,
                 description=description,
                 is_active=is_active,
+                indexing_status="not_uploaded",
+                current_file_version=0,
             )
         )
 
@@ -270,6 +278,190 @@ class BusinessRepository:
             select(DocumentORM).where(DocumentORM.business_id == business_id)
         )
         return list(result.scalars().all())
+
+    async def mark_document_source_uploaded(
+        self,
+        document: DocumentORM,
+        *,
+        file_id: str,
+    ) -> DocumentORM:
+        document.current_file_id = file_id
+        document.current_file_version += 1
+        document.indexing_status = "pending"
+        document.indexing_error = None
+        document.indexed_at = None
+        await self.session.flush()
+        return document
+
+    async def create_document_indexing_job(
+        self,
+        *,
+        job_id: str,
+        business_id: str,
+        document_id: str,
+        file_id: str,
+        max_attempts: int = 3,
+    ) -> DocumentIndexingJobORM:
+        job = DocumentIndexingJobORM(
+            id=job_id,
+            business_id=business_id,
+            document_id=document_id,
+            file_id=file_id,
+            status="pending",
+            attempt_count=0,
+            max_attempts=max_attempts,
+        )
+        self.session.add(job)
+        await self.session.flush()
+        return job
+
+    async def list_pending_document_indexing_jobs(
+        self,
+        *,
+        limit: int,
+    ) -> list[DocumentIndexingJobORM]:
+        result = await self.session.execute(
+            select(DocumentIndexingJobORM)
+            .where(DocumentIndexingJobORM.status == "pending")
+            .order_by(DocumentIndexingJobORM.created_at.asc())
+            .limit(limit)
+        )
+        return list(result.scalars().all())
+
+    async def mark_document_indexing_started(
+        self,
+        job: DocumentIndexingJobORM,
+        document: DocumentORM | None,
+    ) -> None:
+        now = utc_now()
+        job.status = "indexing"
+        job.claimed_at = now
+        job.attempt_count += 1
+        job.error = None
+        if document is not None:
+            document.indexing_status = "indexing"
+            document.indexing_error = None
+        await self.session.flush()
+
+    async def mark_document_indexed(
+        self,
+        job: DocumentIndexingJobORM,
+        document: DocumentORM,
+    ) -> None:
+        now = utc_now()
+        job.status = "indexed"
+        job.completed_at = now
+        job.error = None
+        document.indexing_status = "indexed"
+        document.indexed_at = now
+        document.indexing_error = None
+        await self.session.flush()
+
+    async def mark_document_indexing_failed(
+        self,
+        job: DocumentIndexingJobORM,
+        document: DocumentORM | None,
+        *,
+        error: str,
+    ) -> None:
+        if job.attempt_count < job.max_attempts:
+            job.status = "pending"
+            if document is not None:
+                document.indexing_status = "pending"
+                document.indexing_error = None
+        else:
+            job.status = "failed"
+            job.completed_at = utc_now()
+            if document is not None:
+                document.indexing_status = "failed"
+                document.indexing_error = error
+        job.error = error
+        await self.session.flush()
+
+    async def replace_knowledge_chunks(
+        self,
+        *,
+        business_id: str,
+        source_type: str,
+        source_id: str,
+        source_version: int,
+        chunks: list[dict],
+    ) -> list[KnowledgeChunkORM]:
+        existing = await self.session.execute(
+            select(KnowledgeChunkORM).where(
+                KnowledgeChunkORM.business_id == business_id,
+                KnowledgeChunkORM.source_type == source_type,
+                KnowledgeChunkORM.source_id == source_id,
+                KnowledgeChunkORM.status == "active",
+            )
+        )
+        for chunk in existing.scalars().all():
+            chunk.status = "inactive"
+
+        created: list[KnowledgeChunkORM] = []
+        for index, chunk in enumerate(chunks):
+            embedding = list(chunk["embedding"])
+            row = KnowledgeChunkORM(
+                id=chunk.get("id") or chunk.get("chunk_id") or str(uuid4()),
+                business_id=business_id,
+                source_type=source_type,
+                source_id=source_id,
+                source_version=source_version,
+                chunk_index=index,
+                title=chunk.get("title"),
+                content=chunk["content"],
+                content_hash=content_hash(chunk["content"]),
+                embedding=embedding,
+                embedding_json=embedding,
+                metadata_json=chunk.get("metadata") or {},
+                status="active",
+            )
+            self.session.add(row)
+            created.append(row)
+        await self.session.flush()
+        return created
+
+    async def deactivate_knowledge_chunks(
+        self,
+        *,
+        business_id: str,
+        source_type: str,
+        source_id: str,
+    ) -> None:
+        result = await self.session.execute(
+            select(KnowledgeChunkORM).where(
+                KnowledgeChunkORM.business_id == business_id,
+                KnowledgeChunkORM.source_type == source_type,
+                KnowledgeChunkORM.source_id == source_id,
+                KnowledgeChunkORM.status == "active",
+            )
+        )
+        for chunk in result.scalars().all():
+            chunk.status = "inactive"
+        await self.session.flush()
+
+    async def search_knowledge_chunks(
+        self,
+        *,
+        business_id: str,
+        query_embedding: list[float],
+        top_k: int,
+        min_similarity: float,
+        source_types: set[str] | None = None,
+    ) -> list[tuple[KnowledgeChunkORM, float]]:
+        statement = select(KnowledgeChunkORM).where(
+            KnowledgeChunkORM.business_id == business_id,
+            KnowledgeChunkORM.status == "active",
+        )
+        if source_types is not None:
+            statement = statement.where(KnowledgeChunkORM.source_type.in_(source_types))
+        result = await self.session.execute(statement)
+        scored = [
+            (chunk, cosine_similarity(query_embedding, chunk.embedding_json))
+            for chunk in result.scalars().all()
+        ]
+        filtered = [item for item in scored if item[1] >= min_similarity]
+        return sorted(filtered, key=lambda item: item[1], reverse=True)[:top_k]
 
     async def create_agent_settings(
         self,

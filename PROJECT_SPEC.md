@@ -86,6 +86,8 @@ Myan Myan is a web platform that helps businesses launch their own customer supp
 - As a business owner, I can add title and description.
 - As a business owner, I can upload price lists, menus, and catalogs as reference/import source files.
 - As a business owner, I can see upload and indexing status.
+- As a business owner, I can retry failed document indexing.
+- As a business owner, I can upload a newer source file while preserving previous file versions.
 - As a business owner, I can deactivate documents.
 - As the system, document uploads do not automatically create Business Items until a reviewed import flow exists.
 - As the agent, I can use indexed active documents as knowledge.
@@ -109,6 +111,9 @@ Myan Myan is a web platform that helps businesses launch their own customer supp
 - As an end customer, I can provide phone or email when follow-up is needed.
 - As an end customer, I can continue a conversation if the system recognizes my browser/session.
 - As the system, customer identity progresses through: anonymous visitor, named customer, contactable customer, returning customer.
+- As the system, one anonymous customer session has one reusable thread per public agent.
+- As the system, anonymous customers are remembered by an HttpOnly browser cookie.
+- As the system, name plus phone/email is requested only through a non-blocking prompt on handoff or order intent.
 - Customers are not stored in `core.users`; they belong in `commerce.customers`.
 
 ### Inbox And Human Handoff
@@ -116,10 +121,13 @@ Myan Myan is a web platform that helps businesses launch their own customer supp
 - As a business owner or staff member, I can list customer threads.
 - As a business owner or staff member, I can open a thread and view messages.
 - As a business owner or staff member, I can reply manually.
-- As a business owner or staff member, I can see thread status: `open`, `waiting`, `handed_off`, `resolved`.
+- As a business owner or staff member, I can filter and sort inbox threads.
+- As a business owner or staff member, I can see thread status: `open`, `waiting_for_staff`, `resolved`.
 - As a business owner or staff member, I can see whether agent mode is active or paused.
 - As a business owner or staff member, I can pause agent replies for a thread and return a thread to agent mode.
 - Human handoff must stop auto-replies until returned to agent mode.
+- Agent fallback automatically moves a thread to `waiting_for_staff` and pauses agent replies.
+- Resolved threads reopen if the same customer sends another message.
 
 ### Agent Assistance
 
@@ -131,6 +139,8 @@ Myan Myan is a web platform that helps businesses launch their own customer supp
 
 - As the agent, I can create a draft order or inquiry from a customer conversation.
 - As the agent, I cannot confirm a final order by itself.
+- As the system, an order or booking intent in public chat can create a draft inquiry linked to the thread.
+- As the system, if the customer names a known active business item, I can prefill the draft item, quantity, current item price, and review notes.
 - As a business owner, I can review requested item, size, color, service details, customer note, and customer contact if provided.
 - As a business owner, I can confirm availability, reject the request, edit details, or confirm the draft order.
 - Confirmed orders must be separate from draft orders.
@@ -143,6 +153,8 @@ Myan Myan is a web platform that helps businesses launch their own customer supp
 - Use Pydantic for API contracts.
 - Use PostgreSQL-compatible schemas: `core`, `files`, `business`, `commerce`.
 - Keep business logic in domains and technical integrations in infrastructure.
+- Keep agent orchestration and deterministic agent tools in `src/domains/agent`.
+- Keep customer sessions, public threads, and public message persistence in `src/domains/customer`.
 - Use UUID-shaped string IDs for now, not native PostgreSQL UUID columns, until a separate migration plan is made.
 - Use async SQLAlchemy runtime with asyncpg.
 - Keep Supabase PgBouncer-safe asyncpg settings in DB session setup.
@@ -152,6 +164,16 @@ Myan Myan is a web platform that helps businesses launch their own customer supp
 - Do not expose a generic public `/api/v1/files` upload endpoint for MVP.
 - Keep owner/admin agent configuration under `/api/v1/businesses/{business_id}/agent-settings`.
 - Keep public customer agent runtime separate from owner/admin agent settings.
+- Use one active public thread per anonymous customer session per agent, Messenger-style.
+- Use a DB-backed one-shot worker for document indexing metadata before adding pgvector/RAG retrieval.
+- Keep document re-uploads as versions on one document row; the latest source file is current.
+- Use Sentry-compatible monitoring for backend errors and performance.
+- Use LangSmith for LangChain/LangGraph trace inspection only when explicitly enabled by environment configuration.
+- Store production-critical agent audit data in app-owned DB trace tables; external trace tools are not the source of truth.
+- Do not store secrets, OTPs, passwords, full prompts, or sensitive customer private data in agent trace payloads.
+- Use `business.knowledge_chunks` as the unified RAG chunk table, with pgvector in PostgreSQL and JSON embeddings for SQLite tests.
+- Treat document uploads as extractable knowledge only for supported text formats first: `text/plain`, `text/markdown`, `text/csv`, and `application/json`.
+- Use deterministic fake embeddings for tests/local development and configurable OpenAI/LangChain embeddings for production.
 
 ## Decisions Rejected
 
@@ -161,8 +183,11 @@ Myan Myan is a web platform that helps businesses launch their own customer supp
 - Reject storing end customers in `core.users`. Use `commerce.customers`.
 - Reject separate item systems for bakery, food, clothing, phones, and services. Use one flexible item model with type and options.
 - Reject letting the agent confirm final orders. The business owner must confirm.
+- Reject treating extracted item/variant/pricing details as final truth. Draft extraction can prefill review fields, but staff must confirm availability and final order details.
 - Reject putting business logic or DB queries in FastAPI routes.
 - Reject automatically turning uploaded price lists, menus, or catalogs into Items without a reviewed import workflow.
+- Reject adding pgvector/RAG before document status and worker lifecycle are stable.
+- Reject relying only on LangSmith or any external vendor trace store for production debugging and audit.
 
 ## Current Schema Coverage
 
@@ -176,22 +201,33 @@ Covered:
 - Business-scoped Quick Answer create/list/update/deactivate API.
 - FAQ entries.
 - Business document metadata and source file upload.
+- Document indexing metadata, retry, source version tracking, and DB-backed indexing jobs.
 - Agent settings with status, public slug, owner preview, and activate/pause controls.
 - Files and file links.
 - Customers.
+- Customer sessions.
+- Message threads and messages.
+- Business inbox list/detail, staff reply, resolve, and return-to-agent APIs.
+- Human handoff state transitions.
 - Draft orders and confirmed orders.
+- Chat-origin draft inquiries linked to message threads.
+- Business draft order list/detail/confirm/reject APIs.
+- Agent trace tables for runs, steps, retrieval hits, and tool calls.
+- Document text extraction, chunking, embedding, and tenant-scoped retrieval for supported text document types.
+- Public agent runtime uses exact Quick Answers first, then active document RAG retrieval, then fallback/handoff.
+- Public agent message responses include `agent_trace_id`, `confidence`, and `outcome`.
+- Public agent messages run through a required LangGraph orchestration path.
+- Deterministic app-owned tools load current item, image, customer, order, draft-order, handoff, and draft-inquiry truth.
+- LangGraph final decisions use validated structured output.
+- Public customer messages create DB-backed message processing jobs.
+- Business inbox supports generated thread summaries and suggested replies.
 
 Partially covered:
 
 - Business item extension is implemented in code/model/API, but real databases still need an Alembic migration.
-- Documents need indexing status and worker-backed extraction/indexing.
+- Rich LLM-written prose is still conservative; structured decision validation exists and defaults to deterministic local behavior unless a chat provider is configured.
 
 Missing:
 
-- Public customer agent runtime routes.
-- Customer anonymous sessions.
-- Message threads and messages.
-- Handoff state beyond planned status fields.
 - Thread summaries.
-- Suggested replies.
-- Worker jobs for message processing and document indexing.
+- Rich draft-order extraction from conversations.

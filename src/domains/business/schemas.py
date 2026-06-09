@@ -1,4 +1,5 @@
 from typing import Any
+from datetime import datetime
 
 from pydantic import BaseModel, Field, field_validator
 
@@ -157,6 +158,11 @@ class DocumentResponse(BaseModel):
     title: str
     description: str | None = None
     is_active: bool
+    indexing_status: str
+    indexed_at: datetime | None = None
+    indexing_error: str | None = None
+    current_file_id: str | None = None
+    current_file_version: int
 
 
 class AgentSettingsCreateRequest(BaseModel):

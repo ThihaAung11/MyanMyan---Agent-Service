@@ -307,7 +307,7 @@ class BusinessService:
         content: bytes,
     ) -> UploadedFileLinkResponse:
         await self._require_business_access(principal, business_id)
-        await self._require_document(business_id, document_id)
+        document = await self._require_document(business_id, document_id)
 
         if mime_type not in ALLOWED_DOCUMENT_MIME_TYPES:
             raise AppError(
@@ -346,7 +346,17 @@ class BusinessService:
             entity_type="business_document",
             entity_id=document_id,
             purpose="source",
-            sort_order=0,
+            sort_order=document.current_file_version + 1,
+        )
+        await self.business_repository.mark_document_source_uploaded(
+            document,
+            file_id=file_row.id,
+        )
+        await self.business_repository.create_document_indexing_job(
+            job_id=str(uuid4()),
+            business_id=business_id,
+            document_id=document_id,
+            file_id=file_row.id,
         )
         return UploadedFileLinkResponse(
             id=link.id,
@@ -360,6 +370,50 @@ class BusinessService:
             mime_type=mime_type,
             size_bytes=size_bytes,
         )
+
+    async def get_document(
+        self,
+        principal: AuthenticatedPrincipal,
+        business_id: str,
+        document_id: str,
+    ) -> DocumentResponse:
+        await self._require_business_access(principal, business_id)
+        document = await self._require_document(business_id, document_id)
+        return self._document_response(document)
+
+    async def list_documents(
+        self,
+        principal: AuthenticatedPrincipal,
+        business_id: str,
+    ) -> list[DocumentResponse]:
+        await self._require_business_access(principal, business_id)
+        documents = await self.business_repository.list_documents(business_id)
+        return [self._document_response(document) for document in documents]
+
+    async def retry_document_indexing(
+        self,
+        principal: AuthenticatedPrincipal,
+        business_id: str,
+        document_id: str,
+    ) -> DocumentResponse:
+        await self._require_business_access(principal, business_id)
+        document = await self._require_document(business_id, document_id)
+        if document.current_file_id is None:
+            raise AppError(
+                message="Business document has no source file",
+                code="business_document_source_missing",
+                status_code=400,
+            )
+        document.indexing_status = "pending"
+        document.indexing_error = None
+        document.indexed_at = None
+        await self.business_repository.create_document_indexing_job(
+            job_id=str(uuid4()),
+            business_id=business_id,
+            document_id=document_id,
+            file_id=document.current_file_id,
+        )
+        return self._document_response(document)
 
     async def create_agent_settings(
         self,
@@ -706,6 +760,11 @@ class BusinessService:
             title=document.title,
             description=document.description,
             is_active=document.is_active,
+            indexing_status=document.indexing_status,
+            indexed_at=document.indexed_at,
+            indexing_error=document.indexing_error,
+            current_file_id=document.current_file_id,
+            current_file_version=document.current_file_version,
         )
 
     def _agent_settings_response(self, settings: Any) -> AgentSettingsResponse:

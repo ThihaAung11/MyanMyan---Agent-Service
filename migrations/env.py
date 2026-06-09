@@ -6,6 +6,7 @@ from sqlalchemy import pool
 from alembic import context
 
 from src.infrastructure.database.base import Base
+from src.infrastructure.database.agent import orm as agent_orm  # noqa: F401
 from src.infrastructure.database.business import orm as business_orm  # noqa: F401
 from src.infrastructure.database.commerce import orm as commerce_orm  # noqa: F401
 from src.infrastructure.database.core import orm as core_orm  # noqa: F401

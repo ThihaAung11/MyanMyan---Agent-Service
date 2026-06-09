@@ -1,4 +1,6 @@
-from sqlalchemy import CheckConstraint, ForeignKey, Numeric, String, UniqueConstraint
+from datetime import datetime
+
+from sqlalchemy import CheckConstraint, DateTime, ForeignKey, Integer, JSON, Numeric, String, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column
 
 from src.infrastructure.database.base import TimestampedBase
@@ -38,6 +40,140 @@ class CustomerChannelIdentityORM(TimestampedBase):
     external_user_id: Mapped[str] = mapped_column(String, nullable=False)
 
 
+class CustomerSessionORM(TimestampedBase):
+    __tablename__ = "customer_sessions"
+    __table_args__ = (
+        UniqueConstraint(
+            "business_id",
+            "anonymous_id",
+            name="uq_customer_sessions_business_anonymous",
+        ),
+        {"schema": "commerce"},
+    )
+
+    id: Mapped[str] = mapped_column(String, primary_key=True)
+    business_id: Mapped[str] = mapped_column(
+        ForeignKey("core.businesses.id", ondelete="CASCADE"),
+        index=True,
+    )
+    customer_id: Mapped[str] = mapped_column(
+        ForeignKey("commerce.customers.id", ondelete="CASCADE"),
+        index=True,
+    )
+    channel: Mapped[str] = mapped_column(String, nullable=False, default="web")
+    anonymous_id: Mapped[str] = mapped_column(String, nullable=False, index=True)
+    status: Mapped[str] = mapped_column(String, nullable=False, default="active")
+
+
+class MessageThreadORM(TimestampedBase):
+    __tablename__ = "message_threads"
+    __table_args__ = (
+        UniqueConstraint(
+            "business_id",
+            "customer_session_id",
+            name="uq_message_threads_business_session",
+        ),
+        {"schema": "commerce"},
+    )
+
+    id: Mapped[str] = mapped_column(String, primary_key=True)
+    business_id: Mapped[str] = mapped_column(
+        ForeignKey("core.businesses.id", ondelete="CASCADE"),
+        index=True,
+    )
+    customer_id: Mapped[str] = mapped_column(
+        ForeignKey("commerce.customers.id", ondelete="CASCADE"),
+        index=True,
+    )
+    customer_session_id: Mapped[str] = mapped_column(
+        ForeignKey("commerce.customer_sessions.id", ondelete="CASCADE"),
+        index=True,
+    )
+    status: Mapped[str] = mapped_column(String, nullable=False, default="open")
+    agent_mode: Mapped[str] = mapped_column(String, nullable=False, default="active")
+
+
+class MessageORM(TimestampedBase):
+    __tablename__ = "messages"
+    __table_args__ = {"schema": "commerce"}
+
+    id: Mapped[str] = mapped_column(String, primary_key=True)
+    business_id: Mapped[str] = mapped_column(
+        ForeignKey("core.businesses.id", ondelete="CASCADE"),
+        index=True,
+    )
+    thread_id: Mapped[str] = mapped_column(
+        ForeignKey("commerce.message_threads.id", ondelete="CASCADE"),
+        index=True,
+    )
+    sender_type: Mapped[str] = mapped_column(String, nullable=False)
+    body: Mapped[str] = mapped_column(String, nullable=False)
+    metadata_json: Mapped[dict] = mapped_column(JSON, nullable=False, default=dict)
+
+
+class MessageProcessingJobORM(TimestampedBase):
+    __tablename__ = "message_processing_jobs"
+    __table_args__ = {"schema": "commerce"}
+
+    id: Mapped[str] = mapped_column(String, primary_key=True)
+    business_id: Mapped[str] = mapped_column(
+        ForeignKey("core.businesses.id", ondelete="CASCADE"),
+        index=True,
+    )
+    thread_id: Mapped[str] = mapped_column(
+        ForeignKey("commerce.message_threads.id", ondelete="CASCADE"),
+        index=True,
+    )
+    message_id: Mapped[str | None] = mapped_column(
+        ForeignKey("commerce.messages.id", ondelete="CASCADE"),
+        nullable=True,
+        index=True,
+    )
+    job_type: Mapped[str] = mapped_column(String, nullable=False)
+    status: Mapped[str] = mapped_column(String, nullable=False, default="pending")
+    attempt_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    max_attempts: Mapped[int] = mapped_column(Integer, nullable=False, default=3)
+    error: Mapped[str | None] = mapped_column(String, nullable=True)
+    metadata_json: Mapped[dict] = mapped_column(JSON, nullable=False, default=dict)
+
+
+class ThreadSummaryORM(TimestampedBase):
+    __tablename__ = "thread_summaries"
+    __table_args__ = {"schema": "commerce"}
+
+    id: Mapped[str] = mapped_column(String, primary_key=True)
+    business_id: Mapped[str] = mapped_column(
+        ForeignKey("core.businesses.id", ondelete="CASCADE"),
+        index=True,
+    )
+    thread_id: Mapped[str] = mapped_column(
+        ForeignKey("commerce.message_threads.id", ondelete="CASCADE"),
+        index=True,
+    )
+    summary: Mapped[str] = mapped_column(String, nullable=False)
+    generated_by: Mapped[str] = mapped_column(String, nullable=False, default="system")
+    metadata_json: Mapped[dict] = mapped_column(JSON, nullable=False, default=dict)
+
+
+class SuggestedReplyORM(TimestampedBase):
+    __tablename__ = "suggested_replies"
+    __table_args__ = {"schema": "commerce"}
+
+    id: Mapped[str] = mapped_column(String, primary_key=True)
+    business_id: Mapped[str] = mapped_column(
+        ForeignKey("core.businesses.id", ondelete="CASCADE"),
+        index=True,
+    )
+    thread_id: Mapped[str] = mapped_column(
+        ForeignKey("commerce.message_threads.id", ondelete="CASCADE"),
+        index=True,
+    )
+    body: Mapped[str] = mapped_column(String, nullable=False)
+    status: Mapped[str] = mapped_column(String, nullable=False, default="draft")
+    generated_by: Mapped[str] = mapped_column(String, nullable=False, default="system")
+    metadata_json: Mapped[dict] = mapped_column(JSON, nullable=False, default=dict)
+
+
 class DraftOrderORM(TimestampedBase):
     __tablename__ = "draft_orders"
     __table_args__ = {"schema": "commerce"}
@@ -51,6 +187,11 @@ class DraftOrderORM(TimestampedBase):
         ForeignKey("commerce.customers.id", ondelete="CASCADE"),
         index=True,
     )
+    thread_id: Mapped[str | None] = mapped_column(
+        ForeignKey("commerce.message_threads.id", ondelete="SET NULL"),
+        nullable=True,
+        index=True,
+    )
     status: Mapped[str] = mapped_column(String, nullable=False)
     currency: Mapped[str] = mapped_column(String, nullable=False)
     subtotal: Mapped[float] = mapped_column(Numeric(12, 2), nullable=False)
@@ -62,6 +203,14 @@ class DraftOrderORM(TimestampedBase):
         nullable=True,
         index=True,
     )
+    customer_note: Mapped[str | None] = mapped_column(String, nullable=True)
+    rejection_reason: Mapped[str | None] = mapped_column(String, nullable=True)
+    rejected_by_user_id: Mapped[str | None] = mapped_column(
+        ForeignKey("core.users.id", ondelete="SET NULL"),
+        nullable=True,
+        index=True,
+    )
+    rejected_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
 class DraftOrderItemORM(TimestampedBase):

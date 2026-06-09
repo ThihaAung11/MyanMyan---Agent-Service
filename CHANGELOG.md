@@ -46,3 +46,17 @@
 - Added business-scoped document metadata and resource-owned document file upload endpoints.
 - Aligned profile image uploads to use `purpose="profile_image"` in file links.
 - Added business-scoped agent settings, activate/pause controls, public slug generation, and owner preview endpoint.
+- Added public agent runtime with anonymous cookie sessions, one reusable thread per agent, message storage, and simple Quick Answer/fallback replies.
+- Added business inbox APIs with thread list/detail, staff replies, resolve, and return-to-agent controls.
+- Added human handoff state transitions so fallback pauses the agent and routes follow-up messages to staff.
+- Added document indexing metadata, source file version tracking, manual retry, and a DB-backed one-shot indexing worker.
+- Added chat-origin draft order inquiries and business-scoped draft order list/detail/confirm/reject APIs.
+- Added production AI observability foundation with optional LangSmith bootstrap, sanitized agent trace helpers, and DB trace tables for agent runs, steps, retrieval hits, and tool calls.
+- Added pgvector-ready business knowledge chunks, deterministic test embeddings, text extraction/chunking, document knowledge indexing, and tenant-scoped knowledge retrieval.
+- Connected public agent messages to exact Quick Answer, RAG document retrieval, fallback outcomes, and app-owned agent trace records.
+- Added a required LangGraph public-agent orchestration path with deterministic item, customer, order, draft-order, image, handoff, and draft-inquiry tool tracing.
+- Moved agent orchestration and tool code into the dedicated `agent` domain package.
+- Added structured agent decision validation with configurable chat provider support.
+- Added DB-backed public message processing jobs and a one-shot message worker.
+- Added inbox thread summary and suggested reply generation endpoints.
+- Added richer draft-order extraction from public chat, including matched business item, quantity, current price, and review notes.

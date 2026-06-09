@@ -4,6 +4,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, AsyncEngine, async_sessionmaker, create_async_engine
 
 from src.infrastructure.database.base import Base
+from src.domains.knowledge.service import FakeEmbeddingProvider
 from src.infrastructure.database.business.orm import BusinessItemORM
 from src.infrastructure.database.business.repository import BusinessRepository
 from src.infrastructure.database.commerce.orm import (
@@ -137,7 +138,7 @@ async def test_repository_flow_user_business_file_and_draft_order_confirm() -> N
                 id="drf-1",
                 business_id=business.id,
                 customer_id="cus-1",
-                status="draft",
+                status="pending_review",
                 currency="USD",
                 subtotal=10.0,
                 tax_total=0.5,
@@ -221,6 +222,67 @@ async def test_user_repository_backfills_missing_password_credential() -> None:
 
         assert user.id == "usr-existing"
         assert await repository.get_password_hash(user_id=user.id) == "backfilled-hash"
+    finally:
+        await session.close()
+        await engine.dispose()
+
+
+async def test_business_repository_indexes_and_retrieves_knowledge_chunks() -> None:
+    session, engine = await _make_session()
+    try:
+        business_repo = BusinessRepository(session)
+        embedding_provider = FakeEmbeddingProvider(dimensions=1536)
+        vectors = await embedding_provider.embed_texts(
+            ["Delivery fee depends on location.", "Chocolate cake preorder is required."]
+        )
+
+        await business_repo.replace_knowledge_chunks(
+            business_id="biz-1",
+            source_type="business_document",
+            source_id="doc-1",
+            source_version=1,
+            chunks=[
+                {
+                    "title": "Delivery",
+                    "content": "Delivery fee depends on location.",
+                    "embedding": vectors[0],
+                    "metadata": {"chunk_index": 0},
+                },
+                {
+                    "title": "Cake",
+                    "content": "Chocolate cake preorder is required.",
+                    "embedding": vectors[1],
+                    "metadata": {"chunk_index": 1},
+                },
+            ],
+        )
+        await business_repo.replace_knowledge_chunks(
+            business_id="biz-2",
+            source_type="business_document",
+            source_id="doc-2",
+            source_version=1,
+            chunks=[
+                {
+                    "title": "Other tenant",
+                    "content": "Delivery fee depends on location.",
+                    "embedding": vectors[0],
+                    "metadata": {},
+                }
+            ],
+        )
+
+        query_vector = (await embedding_provider.embed_texts(["Chocolate cake preorder"]))[0]
+        hits = await business_repo.search_knowledge_chunks(
+            business_id="biz-1",
+            query_embedding=query_vector,
+            top_k=1,
+            min_similarity=0.0,
+        )
+
+        assert len(hits) == 1
+        assert hits[0][0].business_id == "biz-1"
+        assert hits[0][0].title == "Cake"
+        assert hits[0][1] > 0
     finally:
         await session.close()
         await engine.dispose()

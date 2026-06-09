@@ -32,6 +32,25 @@ async def create_document(
     return await service.create_document(principal, business_id, payload)
 
 
+@router.get("/{business_id}/documents", response_model=list[DocumentResponse])
+async def list_documents(
+    business_id: str,
+    principal: AuthenticatedPrincipal = Depends(get_current_principal),
+    service: BusinessService = Depends(get_business_service),
+) -> list[DocumentResponse]:
+    return await service.list_documents(principal, business_id)
+
+
+@router.get("/{business_id}/documents/{document_id}", response_model=DocumentResponse)
+async def get_document(
+    business_id: str,
+    document_id: str,
+    principal: AuthenticatedPrincipal = Depends(get_current_principal),
+    service: BusinessService = Depends(get_business_service),
+) -> DocumentResponse:
+    return await service.get_document(principal, business_id, document_id)
+
+
 @router.post(
     "/{business_id}/documents/{document_id}/file",
     response_model=UploadedFileLinkResponse,
@@ -53,3 +72,16 @@ async def upload_document_file(
         mime_type=mime_type,
         content=content,
     )
+
+
+@router.post(
+    "/{business_id}/documents/{document_id}/indexing/retry",
+    response_model=DocumentResponse,
+)
+async def retry_document_indexing(
+    business_id: str,
+    document_id: str,
+    principal: AuthenticatedPrincipal = Depends(get_current_principal),
+    service: BusinessService = Depends(get_business_service),
+) -> DocumentResponse:
+    return await service.retry_document_indexing(principal, business_id, document_id)

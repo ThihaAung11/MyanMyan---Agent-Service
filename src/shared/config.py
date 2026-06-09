@@ -22,6 +22,22 @@ class Settings(BaseSettings):
     alembic_database_url: str = "sqlite+aiosqlite:///./myanmyan.db"
     sentry_dsn: str | None = None
     sentry_traces_sample_rate: float = 0.0
+    ai_tracing_provider: str = "none"
+    langsmith_tracing_enabled: bool = False
+    langsmith_api_key: str = ""
+    langsmith_project: str = "myanmyan"
+    langsmith_endpoint: str = "https://api.smith.langchain.com"
+    agent_db_tracing_enabled: bool = True
+    agent_trace_sample_rate: float = 1.0
+    embedding_provider: str = "fake"
+    chat_provider: str = "fake"
+    chat_model: str = "gpt-4.1-mini"
+    llm_api_key: str = ""
+    llm_base_url: str = ""
+    embedding_model: str = "text-embedding-3-small"
+    embedding_dimensions: int = 1536
+    rag_top_k: int = 4
+    rag_min_similarity: float = 0.75
 
     resend_api_key: str = ""
     resend_base_url: str = "https://api.resend.com"
